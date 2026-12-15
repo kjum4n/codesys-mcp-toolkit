@@ -1,0 +1,2 @@
+defusedxml==0.7.1
+mcp==1.30.0
