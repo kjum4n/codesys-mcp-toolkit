@@ -246,6 +246,11 @@ export class CodesysBridge {
       windowsHide: !this.visible,
       // CODESYS wants --option="value with spaces"; pass our own quoting through.
       windowsVerbatimArguments: !this.opts.args,
+      // Verbatim mode also skips quoting argv[0]. SP17 can miss --profile
+      // when the executable path contains spaces (e.g. Program Files (x86)).
+      ...(process.platform === "win32" && !this.opts.args && /\s/.test(this.opts.command)
+        ? { argv0: `"${this.opts.command}"` }
+        : {}),
     });
     this.child = child;
     if (this.visible) child.unref(); // the server may exit while the window stays open
