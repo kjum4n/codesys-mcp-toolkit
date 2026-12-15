@@ -1,10 +1,11 @@
-"""Read-only PLCopen XML companion. Run with Python, mcp and defusedxml."""
+"""PLCopen XML analysis and isolated Git snapshots for CODESYS."""
 
 from pathlib import Path
 from hashlib import sha256
 from collections import Counter
 from defusedxml.ElementTree import fromstring
 from mcp.server.fastmcp import FastMCP
+from git_versions import register, start_watcher
 
 app = FastMCP("codesys-offline")
 
@@ -35,6 +36,10 @@ def read(path):
         raw = f.read(32 * 1024 * 1024 + 1)
     if len(raw) > 32 * 1024 * 1024:
         raise ValueError("XML exceeds 32 MiB")
+    return index_xml(raw)
+
+
+def index_xml(raw):
     root = fromstring(raw, forbid_dtd=True)
     ns = root.tag.removesuffix("project")
     if tag(root) != "project" or ns not in (
@@ -134,8 +139,12 @@ def codesys_outline(path: str, contains: str = "", offset: int = 0) -> dict:
 @app.tool()
 def codesys_diff(before: str, after: str, offset: int = 0) -> dict:
     """Compare two absolute PLCopen XML paths. Structural changes, not logic equivalence. Page by 100."""
-    a, x = read(before)
-    b, y = read(after)
+    return compare(read(before), read(after), offset)
+
+
+def compare(left, right, offset=0):
+    a, x = left
+    b, y = right
     rows = []
     for k in sorted(x.keys() | y.keys()):
         if x.get(k) != y.get(k):
@@ -153,5 +162,8 @@ def codesys_diff(before: str, after: str, offset: int = 0) -> dict:
     )
 
 
+register(app, index_xml, compare)
+
 if __name__ == "__main__":
+    start_watcher(index_xml)
     app.run()

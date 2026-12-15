@@ -4,7 +4,7 @@
 
 **Let Claude, or any MCP client, read, write, compile and simulate Structured Text in your CODESYS V3.5 projects.**
 
-**[Offline PLCopen XML companion](offline/README.md)** &mdash; Browse declarations and compare exports without starting CODESYS (read-only, Python, Russian setup guide).
+**[Offline PLCopen XML and Git companion](offline/README.md)** &mdash; Inspect exports, version saved projects, compare ST/CFC and restore to a new folder. Optional automatic backup and private GitHub sync. Python, Russian setup guide.
 
 English | [简体中文](README.zh-CN.md)
 

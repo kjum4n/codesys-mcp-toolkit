@@ -1,4 +1,6 @@
 # Dependencies
+offline/__pycache__/
+offline/.venv/
 node_modules/
 npm-debug.log
 yarn-debug.log
