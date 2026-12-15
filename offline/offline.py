@@ -49,6 +49,15 @@ def read(path):
         nonlocal mirrors
         t = tag(n)
         name = n.get("name", "")
+        # CODESYS uses capitalized Method inside PLCopen addData.
+        if t == "Method":
+            t = "method"
+        # MixedAttrsVarList repeats the GVL name for each storage class.
+        # Keep those sections distinct without changing ordinary list paths.
+        if t == "globalVars":
+            for attr in ("retain", "nonretain", "constant", "persistent"):
+                if n.get(attr, "").strip().lower() in ("true", "1"):
+                    name += f"[{attr}]"
         if (
             t in ("resource", "configuration", "action", "transition", "method")
             and name

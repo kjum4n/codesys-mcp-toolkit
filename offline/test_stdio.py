@@ -47,6 +47,39 @@ async def main():
         ] == "UNINDEXED_DIFFERENCES"
         r = await s.call_tool("codesys_diff", dict(before=a, after=c))
         assert r.isError and "EMPTY_INDEX" in str(r.content)
+
+        # SP17 exports both a combined list and per-attribute sections.
+        mixed = """
+        <globalVars name="IO">
+          <variable name="a"/><variable name="b"/>
+          <addData><data><MixedAttrsVarList>
+            <globalVars name="IO"><variable name="a"/></globalVars>
+            <globalVars name="IO" retain="true"><variable name="b"/></globalVars>
+          </MixedAttrsVarList></data></addData>
+        </globalVars>"""
+        block = """
+        <pou name="Drive">
+          <interface><inputVars><variable name="cmd"><type><BOOL/></type></variable></inputVars></interface>
+          <addData><data><Method name="Start">
+            <interface><inputVars><variable name="cmd"><type><INT/></type></variable></inputVars></interface>
+          </Method></data></addData>
+        </pou>"""
+        for version in ("0200", "0201"):
+            xml = root.replace("0200", version).format(mixed + block)
+            Path(a).write_text(xml)
+            index = (await call("outline", path=a))["objects"]
+            assert "/globalVars:IO/globalVars:IO/variable:globalVars:a" in index
+            assert "/globalVars:IO/globalVars:IO[retain]/variable:globalVars:b" in index
+            assert index["/pou:Drive/variable:inputVars:cmd"]["type"] == "BOOL"
+            method_input = "/pou:Drive/method:Start/variable:inputVars:cmd"
+            assert index[method_input]["type"] == "INT"
+            Path(b).write_text(xml.replace("<INT/>", "<DINT/>"))
+            diff = await call("diff", before=a, after=b)
+            assert {row["name"] for row in diff["changes"]} == {"/pou:Drive", method_input}
+            # Two different declarations in the same scope must still fail.
+            Path(c).write_text(xml.replace(' retain="true"', ""))
+            r = await s.call_tool("codesys_outline", dict(path=c))
+            assert r.isError and "Ambiguous declarations" in str(r.content)
         print("PASS")
 
 
