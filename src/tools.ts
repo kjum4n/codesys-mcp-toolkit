@@ -3,6 +3,7 @@ import { HmiService } from "./hmi/service.js";
 import { registerHmiActions } from "./hmi/tools.js";
 import { registerLangActions, registerRenameAction } from "./codesys/lang.js";
 import { registerTraceActions } from "./codesys/trace.js";
+import { registerLadFbd } from "./codesys/lad-fbd.js";
 import { registerGraphicalActions } from "./codesys/graphical.js";
 import { registerDebugActions } from "./codesys/debug.js";
 import { registerSimTestAction } from "./codesys/simtest.js";
@@ -1284,6 +1285,7 @@ export function registerTools(server: McpServer, ctx: AppContext): void {
   if (ctx.hmi) registerHmiActions(reg, ctx, ctx.hmi, (fn) => run(ctx, fn));
 
   registerActionTool(server, actions, { replyAfterMs: ctx.replyAfterMs });
+  registerLadFbd(server, actions);
 }
 
 /**

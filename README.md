@@ -4,6 +4,8 @@
 
 **Let Claude, or any MCP client, read, write, compile and simulate Structured Text in your CODESYS V3.5 projects.**
 
+**[LAD and FBD designer (RU)](docs/lad-fbd.ru.md)** — Use `codesys_lad_fbd` to preview, create and read graphical POUs with contacts, coils, logic gates and TON delays.
+
 **[Offline PLCopen XML and Git companion](offline/README.md)** &mdash; Inspect exports, version saved projects, compare ST/CFC and restore to a new folder. Optional automatic backup and private GitHub sync. Python, Russian setup guide.
 
 English | [简体中文](README.zh-CN.md)

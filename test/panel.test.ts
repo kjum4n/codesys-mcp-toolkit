@@ -56,7 +56,7 @@ describe("panel registration", () => {
   it("keeps the card tool for clients that don't declare MCP Apps, and hides the panel's own tools", async () => {
     const { client } = await connect(false);
     await new Promise((r) => setTimeout(r, 20));
-    expect((await client.listTools()).tools.map((t) => t.name)).toEqual(["codesys", "open_sim_panel"]);
+    expect((await client.listTools()).tools.map((t) => t.name)).toEqual(["codesys", "codesys_lad_fbd", "open_sim_panel"]);
   });
 
   it("answers the card in Claude Code, which draws it without declaring MCP Apps (issue #14)", async () => {

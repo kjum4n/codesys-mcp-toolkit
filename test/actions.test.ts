@@ -25,12 +25,12 @@ async function connect(withUi = false) {
 }
 
 describe("the codesys tool", () => {
-  it("is the only tool the model needs, plus the card", async () => {
+  it("exposes the general tool, graphical logic and the card", async () => {
     const plain = (await (await connect()).client.listTools()).tools;
-    expect(plain.map((t) => t.name)).toEqual(["codesys", "open_sim_panel"]);
+    expect(plain.map((t) => t.name)).toEqual(["codesys", "codesys_lad_fbd", "open_sim_panel"]);
     const withUi = (await (await connect(true)).client.listTools()).tools;
     const forModel = withUi.filter((t) => !(t._meta as { ui?: { visibility?: string[] } } | undefined)?.ui?.visibility?.every((v) => v === "app"));
-    expect(forModel.map((t) => t.name).sort()).toEqual(["codesys", "open_sim_panel"]);
+    expect(forModel.map((t) => t.name).sort()).toEqual(["codesys", "codesys_lad_fbd", "open_sim_panel"]);
   });
 
   it("carries no panel, which would mount on every call", async () => {
