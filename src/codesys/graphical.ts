@@ -29,6 +29,10 @@ export const ladderSchema = z.object({
   rungs: z
     .array(
       z.object({
+        box: z.object({
+          fb: z.string(), instance: z.string(), pin: z.string(), output: z.string(),
+          inputs: z.record(z.string(), z.string()),
+        }).optional(),
         when: logic.describe("Contacts: 'xStart', 'NOT xStop', {and: [...]} in series, {or: [...]} in parallel"),
         then: z.array(z.object({ coil: z.string(), kind: z.enum(["coil", "set", "reset", "negated"]).default("coil") })).min(1),
       }),
@@ -103,13 +107,21 @@ export const sfcSchema = z.object({
 });
 
 
+const fbType = '<addData><data name="http://www.3s-software.com/plcopenxml/fbdcalltype" handleUnknown="implementation"><CallType xmlns="">functionblock</CallType></data></addData>';
+
 export function ladderXml(name: string, pouType: "program" | "functionBlock", spec: z.infer<typeof ladderSchema>): string {
   let id = 0;
   const parts: string[] = [];
+  const rail = spec.rungs.length > 1 ? 0 : ++id;
+
+  parts.push(`<leftPowerRail localId="${rail}"><position x="0" y="0" /><connectionPointOut formalParameter="none" /></leftPowerRail>`);
   spec.rungs.forEach((rung, n) => {
-    const y = n * 100;
-    const rail = ++id;
-    parts.push(`<leftPowerRail localId="${rail}"><position x="0" y="${y}" /><connectionPointOut formalParameter="none" /></leftPowerRail>`);
+    const y = 0;
+    // SP17 stops at the first right rail. One pair of rails, with explicit network boundaries.
+    if (spec.rungs.length > 1) {
+      parts.push(`<comment localId="${++id}" height="0" width="0"><position x="0" y="${y}" /><content><xhtml xmlns="http://www.w3.org/1999/xhtml" /></content></comment>`);
+      parts.push(`<vendorElement localId="${++id}"><position x="0" y="${y}" /><alternativeText><xhtml xmlns="http://www.w3.org/1999/xhtml" /></alternativeText><addData><data name="http://www.3s-software.com/plcopenxml/fbdelementtype" handleUnknown="implementation"><ElementType xmlns="">networktitle</ElementType></data></addData></vendorElement>`);
+    }
     const build = (e: Logic, inputs: number[]): number[] => {
       if (typeof e === "string") {
         const neg = /^\s*NOT\s+/i.test(e);
@@ -121,15 +133,29 @@ export function ladderXml(name: string, pouType: "program" | "functionBlock", sp
       if ("and" in e) return e.and.reduce<number[]>((cur, x) => build(x, cur), inputs);
       return e.or.flatMap((x) => build(x, inputs));
     };
-    const outs = build(rung.when, [rail]);
-    const coils = rung.then.map((t) => {
+    let outs = build(rung.when, [rail]);
+    const box = rung.box;
+    if (box) {
+      const pin = (key: string, refs: number[]) =>
+        `<variable formalParameter="${esc(key)}"><connectionPointIn>${refs.map(ref => `<connection refLocalId="${ref}" />`).join("")}</connectionPointIn></variable>`;
+      const pins = [pin(box.pin, outs)];
+      for (const [key, value] of Object.entries(box.inputs)) {
+        const ref = ++id;
+        parts.push(`<inVariable localId="${ref}"><position x="0" y="${y}" /><connectionPointOut /><expression>${esc(value)}</expression></inVariable>`);
+        pins.push(pin(key, [ref]));
+      }
+      const ref = ++id;
+      parts.push(`<block localId="${ref}" typeName="${esc(box.fb)}" instanceName="${esc(box.instance)}"><position x="100" y="${y}" /><inputVariables>${pins.join("")}</inputVariables><inOutVariables /><outputVariables><variable formalParameter="${esc(box.output)}"><connectionPointOut /></variable></outputVariables>${fbType}</block>`);
+      outs = [ref];
+    }
+    const port = box ? ` formalParameter="${esc(box.output)}"` : "";
+    rung.then.forEach((t) => {
       const c = ++id;
       const storage = t.kind === "set" ? ' storage="set"' : t.kind === "reset" ? ' storage="reset"' : "";
-      parts.push(`<coil localId="${c}" negated="${t.kind === "negated"}"${storage}><position x="0" y="${y}" /><connectionPointIn>${outs.map((i) => `<connection refLocalId="${i}" />`).join("")}</connectionPointIn><connectionPointOut /><variable>${esc(t.coil)}</variable></coil>`);
-      return c;
+      parts.push(`<coil localId="${c}" negated="${t.kind === "negated"}"${storage}><position x="0" y="${y}" /><connectionPointIn>${outs.map((i) => `<connection refLocalId="${i}"${port} />`).join("")}</connectionPointIn><connectionPointOut /><variable>${esc(t.coil)}</variable></coil>`);
     });
-    parts.push(`<rightPowerRail localId="${++id}"><position x="0" y="${y}" /><connectionPointIn>${coils.map((i) => `<connection refLocalId="${i}" />`).join("")}</connectionPointIn></rightPowerRail>`);
   });
+  parts.push(`<rightPowerRail localId="2147483646"><position x="0" y="0" /><connectionPointIn /></rightPowerRail>`);
   return wrap(name, pouType, `<LD>${parts.join("\n")}</LD>`);
 }
 
@@ -158,7 +184,7 @@ export function fbdXml(name: string, pouType: "program" | "functionBlock", spec:
       const b = ++id;
       x += 100;
       const outs = [...new Set([e.output ?? "Q", ...Object.keys(net.assign ?? {})])];
-      parts.push(`<block localId="${b}" typeName="${esc(e.fb)}" instanceName="${esc(e.instance)}"><position x="${x}" y="${y}" /><inputVariables>${ins.map(([k, i]) => `<variable formalParameter="${esc(k)}"><connectionPointIn><connection refLocalId="${i.id}"${i.param ? ` formalParameter="${esc(i.param)}"` : ""} /></connectionPointIn></variable>`).join("")}</inputVariables><inOutVariables /><outputVariables>${outs.map((o) => `<variable formalParameter="${esc(o)}"><connectionPointOut /></variable>`).join("")}</outputVariables></block>`);
+      parts.push(`<block localId="${b}" typeName="${esc(e.fb)}" instanceName="${esc(e.instance)}"><position x="${x}" y="${y}" /><inputVariables>${ins.map(([k, i]) => `<variable formalParameter="${esc(k)}"><connectionPointIn><connection refLocalId="${i.id}"${i.param ? ` formalParameter="${esc(i.param)}"` : ""} /></connectionPointIn></variable>`).join("")}</inputVariables><inOutVariables /><outputVariables>${outs.map((o) => `<variable formalParameter="${esc(o)}"><connectionPointOut /></variable>`).join("")}</outputVariables>${fbType}</block>`);
       return { id: b, param: e.output ?? "Q" };
     };
     const out = build(net.expr);

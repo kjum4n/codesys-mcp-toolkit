@@ -68,8 +68,16 @@ function onceActions(step: El, bodies: Map<string, string>): { entry?: string; e
   return { ...(entry !== undefined ? { entry } : {}), ...(exit !== undefined ? { exit } : {}) };
 }
 
+interface LadderBox {
+  fb: string;
+  instance: string;
+  pin: string;
+  output: string;
+  inputs: Record<string,string>;
+}
+
 export type GraphicalDescription =
-  | { kind: "ladder"; spec: { rungs: { when: Logic; then: { coil: string; kind: "coil" | "set" | "reset" | "negated" }[] }[] }; notes: string[] }
+  | { kind: "ladder"; spec: { rungs: { when: Logic; box?: LadderBox; then: { coil: string; kind: "coil" | "set" | "reset" | "negated" }[] }[] }; notes: string[] }
   | { kind: "fbd"; spec: { networks: { expr: Fbd; to?: string; assign?: Record<string, string> }[] }; notes: string[] }
   | { kind: "cfc"; spec: CfcChart; notes: string[] }
   | { kind: "sfc"; spec: { steps: { name: string; initial?: boolean; actions?: { name: string; qualifier: string; st: string }[]; entry?: string; exit?: string; next: string; when: string }[] } | { chart: SfcElement[] }; notes: string[] };
@@ -259,14 +267,40 @@ function readLadder(ld: El): GraphicalDescription {
     if (ins.some((x) => x === null)) return null; // a path straight from the rail: always TRUE
     return { or: ins as Logic[] };
   };
-  const rungs: { when: Logic; then: { coil: string; kind: "coil" | "set" | "reset" | "negated" }[] }[] = [];
+  const rungs: { when: Logic; box?: LadderBox; then: { coil: string; kind: "coil" | "set" | "reset" | "negated" }[] }[] = [];
   for (const c of ld.children.filter((x) => x.name === "coil")) {
-    const when = into(c, new Set()) ?? "TRUE";
+    const wires = inputsOf(c);
+    const source = wires.length === 1 ? byId.get(wires[0]!.ref) : undefined;
+    let box: LadderBox | undefined;
+    let upstream = c;
+    if (source?.name === "block" && source.attrs.instanceName && source.attrs.typeName) {
+      const [first,...rest] = kids(kid(source,"inputVariables"),"variable");
+      const inputs: Record<string,string> = {};
+      if (first?.attrs.formalParameter && inputsOf(first).length && wires[0]?.param) {
+        for (const extra of rest) {
+          const refs = inputsOf(extra);
+          const v = refs.length === 1 ? byId.get(refs[0]!.ref) : undefined;
+          if (v?.name === "contact" && extra.attrs.formalParameter && v.attrs.negated !== "true" &&
+              inputsOf(v).length === 1 && byId.get(inputsOf(v)[0]!.ref)?.name === "leftPowerRail") {
+            inputs[extra.attrs.formalParameter] = allText(kid(v,"variable")).trim();
+            continue;
+          }
+          if (v?.name !== "inVariable" || !extra.attrs.formalParameter) {
+            notes.add("Unsupported extra block input in LD");
+            continue;
+          }
+          inputs[extra.attrs.formalParameter] = allText(kid(v,"expression")).trim();
+        }
+        upstream = first;
+        box = {fb:source.attrs.typeName, instance:source.attrs.instanceName, pin:first.attrs.formalParameter, inputs, output:wires[0].param};
+      }
+    }
+    const when = into(upstream, new Set()) ?? "TRUE";
     const kind = c.attrs.storage === "set" ? "set" : c.attrs.storage === "reset" ? "reset" : c.attrs.negated === "true" ? "negated" : "coil";
     const coil = { coil: allText(kid(c, "variable")).trim(), kind } as const;
     const last = rungs[rungs.length - 1];
-    if (last && JSON.stringify(last.when) === JSON.stringify(when)) last.then.push(coil);
-    else rungs.push({ when, then: [coil] });
+    if (!box && last && !last.box && JSON.stringify(last.when) === JSON.stringify(when)) last.then.push(coil);
+    else rungs.push({ when, ...(box ? {box} : {}), then: [coil] });
   }
   return { kind: "ladder", spec: { rungs }, notes: [...notes] };
 }

@@ -1285,7 +1285,7 @@ export function registerTools(server: McpServer, ctx: AppContext): void {
   if (ctx.hmi) registerHmiActions(reg, ctx, ctx.hmi, (fn) => run(ctx, fn));
 
   registerActionTool(server, actions, { replyAfterMs: ctx.replyAfterMs });
-  registerLadFbd(server, actions);
+  registerLadFbd(server, actions, ctx, fn => run(ctx,fn));
 }
 
 /**
